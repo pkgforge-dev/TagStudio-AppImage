@@ -34,7 +34,6 @@ pacman -Syu --needed --noconfirm \
 	python-installer           \
 	python-mutagen             \
 	python-numpy               \
-	python-opencv              \
 	python-pillow              \
 	python-pillow-heif         \
 	python-pillow-jpegxl-plugin \
@@ -77,13 +76,30 @@ echo "---------------------------------------------------------------"
 # and 7 MiB of libgst*.so into the AppDir, and neither is used by TagStudio.
 # The CUDA and Java targets are dropped as well, their tool chains are
 # gigabytes and neither is shipped.
+#
+# TagStudio only uses cv2.imread for EXR images, cv2.VideoCapture with
+# CAP_FFMPEG, and cv2.cvtColor. Restrict BUILD_LIST to core, imgproc,
+# imgcodecs, videoio and python3, drop opencv_contrib, and disable unused
+# backends (LAPACK, TBB, IPP, OpenGL, Vulkan, OpenCL, Qt, Protobuf,
+# HarfBuzz, JPEG XL) so their libraries never enter the AppDir. Omit
+# python-opencv from the initial pacman step above so stock dependencies stay
+# uninstalled as well.
 PRE_BUILD_CMDS=$(cat <<'EOF'
 sed -i -e '/^  opencv-cuda$/d' -e '/^  python-opencv-cuda$/d' -e '/^  opencv-samples$/d' ./PKGBUILD
 sed -i -e '/^  gst-plugins-base$/d' -e '/^  gst-plugins-base-libs$/d' -e '/^  gstreamer$/d' ./PKGBUILD
 sed -i -e '/^  ant$/d' -e '/^  cuda$/d' -e '/^  cudnn$/d' -e '/^  java-environment$/d' ./PKGBUILD
 sed -i -e '/^  vtk$/d' -e '/^    vtk$/d' ./PKGBUILD
+sed -i -e '/^  abseil-cpp$/d' -e '/^  cblas$/d' -e '/^  lapack$/d' -e '/^  libdc1394$/d' ./PKGBUILD
+sed -i -e '/^  libjxl$/d' -e '/^  protobuf$/d' -e '/^  tbb$/d' -e '/^  verdict$/d' ./PKGBUILD
+sed -i -e '/^  fmt$/d' -e '/^  glew$/d' -e '/^  hdf5$/d' -e '/^  lapacke$/d' ./PKGBUILD
+sed -i -e '/^  nlohmann-json$/d' -e '/^  openmpi$/d' -e '/^  pugixml$/d' -e '/^  qt6-5compat$/d' ./PKGBUILD
+sed -i -e '/^    fmt$/d' -e '/^    glew$/d' -e '/^    hdf5$/d' -e '/^    jsoncpp$/d' ./PKGBUILD
+sed -i -e '/^    openmpi$/d' -e '/^    pugixml$/d' -e '/^    qt6-base$/d' ./PKGBUILD
 sed -i '/^  # separate samples package$/d' ./PKGBUILD
 sed -i -e "/^  'opencv-samples: samples'$/d" -e "/^  'vtk: for the viz module'$/d" ./PKGBUILD
+sed -i -e "/^  'glew: for the viz module'$/d" -e "/^  'hdf5: for the HDF5 module'$/d" ./PKGBUILD
+sed -i -e "/^  'java-runtime: Java interface'$/d" -e "/^  'opencl-icd-loader: For coding with OpenCL'$/d" ./PKGBUILD
+sed -i -e "/^  'qt6-base: for the HighGUI module'$/d" ./PKGBUILD
 sed -i '/# In general, we want to list all real archs/,/cmake --build build-cuda --verbose/d' ./PKGBUILD
 sed -i '/^package_opencv-cuda() {/,/^}/d' ./PKGBUILD
 sed -i '/^package_python-opencv-cuda() {/,/^}/d' ./PKGBUILD
@@ -91,9 +107,23 @@ sed -i '/^package_opencv-samples() {/,/^}/d' ./PKGBUILD
 sed -i -e '/^  ln -sr "$pkgdir"\/usr\/share\/java\//d' -e '/^  ln -sr "$pkgdir"\/usr\/lib\/{libopencv_java/d' ./PKGBUILD
 sed -i '/^  mv "$pkgdir"\/usr\/share\/opencv5\/samples "$srcdir"/d' ./PKGBUILD
 sed -i -e '/-DBUILD_TESTS=OFF/a\    -DBUILD_JAVA=OFF' -e '/-DBUILD_TESTS=OFF/a\    -DBUILD_EXAMPLES=OFF' ./PKGBUILD
+sed -i -e '/-DBUILD_TESTS=OFF/a\    -DBUILD_opencv_apps=OFF' -e '/-DBUILD_TESTS=OFF/a\    -DBUILD_LIST=core,imgproc,imgcodecs,videoio,python3' ./PKGBUILD
 sed -i -e '/-DBUILD_EXAMPLES=ON/d' -e '/-DINSTALL_C_EXAMPLES=ON/d' -e '/-DINSTALL_PYTHON_EXAMPLES=ON/d' ./PKGBUILD
+sed -i -e '/-DOpenGL_GL_PREFERENCE=LEGACY/d' -e '/-DLAPACK_/d' -e '/-DOPENCV_EXTRA_MODULES_PATH=/d' ./PKGBUILD
+sed -i -e '/-DOPENCV_ENABLE_NONFREE=ON/d' -e '/-DOPENCV_JNI_INSTALL_PATH=lib/d' ./PKGBUILD
+sed -i -e '/-Dprotobuf_MODULE_COMPATIBLE=ON/d' -e '/-DHDF5_NO_FIND_PACKAGE_CONFIG_FILE=ON/d' ./PKGBUILD
 sed -i -e '/-DWITH_TBB=ON/a\    -DWITH_VTK=OFF' -e '/-DWITH_TBB=ON/a\    -DWITH_FFMPEG=ON' ./PKGBUILD
 sed -i -e '/-DWITH_TBB=ON/a\    -DOPENCV_FFMPEG_SKIP_BUILD_CHECK=ON' -e '/-DWITH_TBB=ON/a\    -DWITH_GSTREAMER=OFF' ./PKGBUILD
+sed -i -e '/-DWITH_TBB=ON/a\    -DWITH_OPENEXR=ON' -e '/-DWITH_TBB=ON/a\    -DWITH_LAPACK=OFF' ./PKGBUILD
+sed -i -e '/-DWITH_TBB=ON/a\    -DWITH_PROTOBUF=OFF' -e '/-DWITH_TBB=ON/a\    -DWITH_FLATBUFFERS=OFF' ./PKGBUILD
+sed -i -e '/-DWITH_TBB=ON/a\    -DWITH_IPP=OFF' -e '/-DWITH_TBB=ON/a\    -DBUILD_IPP_IW=OFF' ./PKGBUILD
+sed -i -e '/-DWITH_TBB=ON/a\    -DWITH_ITT=OFF' -e '/-DWITH_TBB=ON/a\    -DWITH_HARFBUZZ=OFF' ./PKGBUILD
+sed -i -e '/-DWITH_TBB=ON/a\    -DWITH_V4L=OFF' -e '/-DWITH_TBB=ON/a\    -DWITH_OBSENSOR=OFF' ./PKGBUILD
+sed -i -e '/-DWITH_TBB=ON/a\    -DWITH_VA=OFF' -e '/-DWITH_TBB=ON/a\    -DWITH_VA_INTEL=OFF' ./PKGBUILD
+sed -i -e 's/-DWITH_OPENCL=ON/-DWITH_OPENCL=OFF/' -e 's/-DWITH_OPENGL=ON/-DWITH_OPENGL=OFF/' ./PKGBUILD
+sed -i -e 's/-DWITH_TBB=ON/-DWITH_TBB=OFF/' -e 's/-DWITH_VULKAN=ON/-DWITH_VULKAN=OFF/' ./PKGBUILD
+sed -i -e 's/-DWITH_QT=ON/-DWITH_QT=OFF/' -e 's/-DWITH_JPEGXL=ON/-DWITH_JPEGXL=OFF/' ./PKGBUILD
+sed -i 's/-DBUILD_WITH_DEBUG_INFO=ON/-DBUILD_WITH_DEBUG_INFO=OFF/' ./PKGBUILD
 EOF
 )
 export PRE_BUILD_CMDS
